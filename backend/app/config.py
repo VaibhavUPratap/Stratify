@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "gemma4:latest"
     OLLAMA_FALLBACK_MODEL: str = "gemma4:e4b"
+    # Secondary Ollama host for Tier 3 fallback (defaults to same as primary).
+    # Point this to a different machine/port if you have a backup Ollama server.
+    OLLAMA_FALLBACK_URL: str = "http://127.0.0.1:11434"
     OLLAMA_TIMEOUT_SECONDS: float = 180.0
     OLLAMA_TEMPERATURE: float = 0.2
 

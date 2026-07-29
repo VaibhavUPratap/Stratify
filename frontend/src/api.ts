@@ -19,6 +19,8 @@ export const sendChat = (question: string) =>
   api.post('/ai/chat', { question })
 export const getExecutiveBrief = () => api.get('/ai/executive-brief')
 export const getDecisionHistory  = () => api.get('/decision-history')
+export const getAiHealth        = () => api.get('/ai/health')
+export const getOllamaStatus    = () => api.get('/ai/ollama-status')
 
 // Materials API Endpoints
 export const getMaterials = () => api.get('/materials')

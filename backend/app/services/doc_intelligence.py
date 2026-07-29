@@ -168,6 +168,38 @@ class DocumentIntelligenceService:
                         customer_id=customer_id
                     )
                     db.add(new_invoice)
+
+                    # Seed a Sales record for AR invoices so revenue metrics are populated
+                    if invoice_type == "AR" and customer_id:
+                        inv_amount = float(extracted_data.get("amount", 0.0))
+                        if inv_amount > 0:
+                            # Get or create a generic revenue product as the placeholder SKU
+                            generic_stmt = select(Product).where(Product.sku == "INV-REV")
+                            generic_prod = (await db.execute(generic_stmt)).scalars().first()
+                            if not generic_prod:
+                                generic_prod = Product(
+                                    sku="INV-REV",
+                                    name="Invoice Revenue",
+                                    description="Auto-created placeholder for AR invoice revenue tracking",
+                                    price=1.0,
+                                    cost=0.0,
+                                    reorder_point=0,
+                                    reorder_quantity=0,
+                                    stock_level=9999,
+                                )
+                                db.add(generic_prod)
+                                await db.flush()
+                            sale = Sales(
+                                product_id=generic_prod.id,
+                                customer_id=customer_id,
+                                quantity=1,
+                                unit_price=inv_amount,
+                                total_price=inv_amount,
+                                date=extracted_data.get("issue_date", datetime.utcnow()),
+                            )
+                            db.add(sale)
+                            logger.info("Seeded Sales record for AR invoice %s: $%.2f",
+                                        extracted_data["invoice_number"], inv_amount)
                 else:
                     existing_invoice.total_amount = float(extracted_data.get("amount", 0.0))
                     existing_invoice.tax_amount = float(extracted_data.get("gst", 0.0))

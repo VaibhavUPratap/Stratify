@@ -89,9 +89,23 @@ async def business_chat(request: ChatRequest, db: AsyncSession = Depends(get_db)
 @router.get("/ollama-status")
 async def get_ollama_status():
     """
-    Check the connection to Ollama and confirm if the configured models are loaded.
+    Full 3-tier LLM diagnostic.
+
+    Returns per-host and per-model availability so the frontend badge
+    can show exactly which tier is active (primary / local fallback /
+    secondary host / offline).
     """
     return await OllamaClient.status()
+
+
+@router.get("/health")
+async def get_ai_health():
+    """
+    Lightweight AI health check — returns {online: bool, models_loaded: int}.
+    Called every 60 s by the frontend status badge without waiting for a full
+    model query.
+    """
+    return await OllamaClient.health_check()
 
 
 # ---------------------------------------------------------------------------

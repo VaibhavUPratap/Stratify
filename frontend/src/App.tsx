@@ -11,6 +11,7 @@ import {
   getMaterials, getProducts, createMaterial, updateMaterial,
   deleteMaterial, getMaterialPriceHistory, createPriceHistory,
   getMaterialForecast, getStrategyBrief, getMaterialBuyingAdvice,
+  getAiHealth,
 } from './api'
 import { OperationsHeatmap } from './components/OperationsHeatmap'
 import {
@@ -583,19 +584,46 @@ function DashboardPage() {
   const [alerts, setAlerts] = useState<any[]>([])
   const [timeline, setTimeline] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null)
 
-  useEffect(() => {
-    Promise.all([getDashboard(), getHealth(), getAlerts(), getTimeline()])
-      .then(([d, h, a, t]) => {
+  const loadData = useCallback(async (showSkeleton = false) => {
+    if (showSkeleton) setLoading(true)
+    else setRefreshing(true)
+    try {
+      const [d, h, a, t] = await Promise.all([getDashboard(), getHealth(), getAlerts(), getTimeline()])
+      console.debug('API responses', { dashboard: d.data, health: h.data, alerts: a.data, timeline: t.data })
+      setMetrics(d.data.metrics)
+      setHealth(h.data)
+      setAlerts(a.data)
+      setTimeline(t.data)
+      setLastRefresh(new Date())
+    } catch (err) {
+      console.error('Dashboard load error', err)
+      try {
+        const d = await getDashboard()
         setMetrics(d.data.metrics)
-        setHealth(h.data)
-        setAlerts(a.data)
-        setTimeline(t.data)
-      })
-      .finally(() => setLoading(false))
+        setLastRefresh(new Date())
+      } catch (e) {
+        console.error('Dashboard fallback failed', e)
+      }
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
   }, [])
 
+  // Initial load
+  useEffect(() => { loadData(true) }, [loadData])
+
+  // Auto-refresh every 30 seconds
+  useEffect(() => {
+    const interval = setInterval(() => loadData(false), 30_000)
+    return () => clearInterval(interval)
+  }, [loadData])
+
   if (loading) return <DashboardPageSkeleton />
+
 
   const score = health?.health_score ?? 0
   const radius = 44; const circ = 2 * Math.PI * radius
@@ -605,6 +633,25 @@ function DashboardPage() {
   return (
     <div className="page-body">
       <div className="bento-grid">
+        {/* Refresh Row */}
+        <div className="col-12" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 'var(--space-xs)', paddingBottom: 'var(--space-2xs)' }}>
+          {lastRefresh && (
+            <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)', color: 'var(--color-muted)' }}>
+              Updated {lastRefresh.toLocaleTimeString()}
+            </span>
+          )}
+          <button
+            id="dashboard-refresh-btn"
+            className="btn btn-secondary"
+            style={{ fontSize: '10px', padding: '4px 12px', height: '28px', display: 'flex', alignItems: 'center', gap: '5px' }}
+            onClick={() => loadData(false)}
+            disabled={refreshing}
+          >
+            {refreshing ? <div className="spinner" style={{ width: '10px', height: '10px' }} /> : <Activity size={10} />}
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+
         {/* Row 1: KPI Metrics */}
         <div className="col-3 metric-tile reveal" style={{ '--i': 0, '--tile-accent': 'var(--color-success)', '--tile-icon-bg': 'oklch(68% 0.16 145 / 0.08)' } as any}>
           <div className="metric-tile-header">
@@ -2522,6 +2569,19 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('theme') as 'light' | 'dark') || 'dark'
   })
+  const [aiOnline, setAiOnline] = useState<boolean | null>(null)
+  const [aiModels, setAiModels] = useState<number>(0)
+
+  // Poll LLM health every 60 s
+  useEffect(() => {
+    const checkAi = () =>
+      getAiHealth()
+        .then((r) => { setAiOnline(r.data.online); setAiModels(r.data.models_loaded ?? 0) })
+        .catch(() => setAiOnline(false))
+    checkAi()
+    const t = setInterval(checkAi, 60_000)
+    return () => clearInterval(t)
+  }, [])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -2595,6 +2655,33 @@ export default function App() {
         ))}
 
         <div className="sidebar-footer">
+          {/* LLM Status Badge */}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            padding: '8px 10px',
+            borderRadius: 'var(--radius-card)',
+            background: aiOnline === null
+              ? 'var(--color-paper-3)'
+              : aiOnline
+              ? 'oklch(68% 0.16 145 / 0.08)'
+              : 'oklch(62% 0.18 25 / 0.08)',
+            border: `1px solid ${aiOnline === null ? 'var(--color-rule-2)' : aiOnline ? 'var(--color-success)' : 'var(--color-error)'}`,
+            marginBottom: 'var(--space-2xs)',
+          }}>
+            <span style={{
+              width: '7px', height: '7px', borderRadius: '50%', flexShrink: 0,
+              background: aiOnline === null ? 'var(--color-muted)' : aiOnline ? 'var(--color-success)' : 'var(--color-error)',
+              boxShadow: aiOnline ? '0 0 6px var(--color-success)' : 'none',
+              animation: aiOnline ? 'pulse-dot 2s ease-in-out infinite' : 'none',
+            }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: 'var(--color-muted)', textTransform: 'uppercase' }}>Local LLM</div>
+              <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)', fontWeight: 600, color: aiOnline === null ? 'var(--color-muted)' : aiOnline ? 'var(--color-success)' : 'var(--color-error)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {aiOnline === null ? 'Checking…' : aiOnline ? `Online · ${aiModels} model${aiModels !== 1 ? 's' : ''}` : 'Offline'}
+              </div>
+            </div>
+          </div>
+
           <button
             className="theme-toggle"
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}

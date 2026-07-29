@@ -26,4 +26,16 @@ from app.models.supply_chain import (  # noqa: F401
 from app.models.collections import (  # noqa: F401
     PaymentHistory,
 )
+from app.models.memory import (  # noqa: F401
+    CompanyMemory,
+    SupplierDelayLog,
+    SupplierQualityLog,
+    SupplierPriceChangeLog,
+    CustomerComplaintLog,
+    CustomerChurnLog,
+    FinancialMonthlyTrend,
+    FinancialWarningLog,
+    FinancialForecastHistory,
+)
+
 

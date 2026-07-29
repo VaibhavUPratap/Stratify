@@ -801,6 +801,25 @@ class CEOAgent:
             reverse=True,
         )
 
+        # Store all recommendations in Decision Memory (RecommendationHistory)
+        for rec in all_recommendations:
+            try:
+                await BusinessMemoryService.store_recommendation(
+                    db=db,
+                    agent_name=rec["agent_source"],
+                    recommendation=rec["recommendation"],
+                    reasoning=rec.get("reasoning"),
+                    roi=rec.get("roi_estimate", 0.0),
+                    confidence=rec.get("confidence", 0.8),
+                    risk_level=rec.get("risk_level", "MEDIUM"),
+                    business_impact=rec.get("business_impact"),
+                    affected_departments=rec.get("affected_departments", []),
+                    supporting_evidence=rec.get("supporting_evidence", []),
+                )
+            except Exception as e:
+                logger.error("Failed to store recommendation for %s in Decision Memory: %s", rec.get("agent_source"), e)
+
+
         # Executive summary
         critical_agents = [r["agent_name"] for r in agent_reports if r.get("risk_level") in ("HIGH", "CRITICAL")]
         profile = context.get("profile", {})
